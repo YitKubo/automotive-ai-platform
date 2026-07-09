@@ -1,0 +1,117 @@
+// AI Automotive Creator Platform — Prisma schema
+// SQLite in dev, Postgres-portable in prod: no native enums, no scalar list fields, no Decimal.
+
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "sqlite"
+}
+
+model Creator {
+  id        String   @id
+  createdAt DateTime @default(now())
+
+  partIdeas     PartIdea[]
+  galleryPosts  GalleryPost[]
+  demandSignals DemandSignal[]
+}
+
+model PartIdea {
+  id        String  @id @default(cuid())
+  creatorId String
+  creator   Creator @relation(fields: [creatorId], references: [id])
+
+  vehicleModel String?
+  partCategory String?
+  title        String?
+  description  String?
+  materials    String?
+  dimensions   String?
+  styleNotes   String?
+
+  status String @default("draft") // "draft" | "saved" | "archived"
+
+  currentImageId String?
+  currentImage   GeneratedImage? @relation("currentImage", fields: [currentImageId], references: [id])
+
+  forkedFromPostId String?
+  forkedFromPost   GalleryPost? @relation("forkSource", fields: [forkedFromPostId], references: [id])
+
+  chatMessages    ChatMessage[]
+  generatedImages GeneratedImage[] @relation("ownerImages")
+  galleryPost     GalleryPost?     @relation("publishedFrom")
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+model ChatMessage {
+  id          String   @id @default(cuid())
+  partIdeaId  String
+  partIdea    PartIdea @relation(fields: [partIdeaId], references: [id])
+  role        String // "user" | "assistant"
+  content     String
+  rawSpecJson String?
+  createdAt   DateTime @default(now())
+}
+
+model GeneratedImage {
+  id         String   @id @default(cuid())
+  partIdeaId String
+  partIdea   PartIdea @relation("ownerImages", fields: [partIdeaId], references: [id])
+  url        String
+  prompt     String
+  provider   String // e.g. "openai:gpt-image-1" | "mock:svg"
+  createdAt  DateTime @default(now())
+
+  currentFor PartIdea[] @relation("currentImage")
+}
+
+model GalleryPost {
+  id         String   @id @default(cuid())
+  partIdeaId String   @unique
+  partIdea   PartIdea @relation("publishedFrom", fields: [partIdeaId], references: [id])
+  creatorId  String
+  creator    Creator  @relation(fields: [creatorId], references: [id])
+
+  title        String
+  description  String
+  materials    String?
+  dimensions   String?
+  styleNotes   String?
+  vehicleModel String?
+  partCategory String?
+  tagsJson     String @default("[]")
+  imageUrl     String
+
+  forkedFromPostId String?
+  forkedFromPost   GalleryPost?  @relation("postForks", fields: [forkedFromPostId], references: [id])
+  forks            GalleryPost[] @relation("postForks")
+  forkOrigins      PartIdea[]    @relation("forkSource")
+
+  demandSignals DemandSignal[]
+
+  publishedAt DateTime @default(now())
+  createdAt   DateTime @default(now())
+}
+
+model DemandSignal {
+  id            String      @id @default(cuid())
+  galleryPostId String
+  galleryPost   GalleryPost @relation(fields: [galleryPostId], references: [id])
+  creatorId     String
+  creator       Creator     @relation(fields: [creatorId], references: [id])
+
+  type       String // "WANT" | "PRICE" | "FORK"
+  active     Boolean @default(true)
+  priceCents Int?
+  metadata   String?
+
+  createdAt DateTime @default(now())
+
+  @@index([galleryPostId, type])
+  @@index([creatorId, galleryPostId, type])
+}
